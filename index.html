@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Picture corner</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#000000}  /* blank page */
+  /* Isometric room: change 92vh / 92vw to resize it (keep .787, it sets the shape) */
+  .stage{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);
+         height:min(92vh, 92vw / .787);aspect-ratio:.787}
+  .face{position:absolute;padding:0;border:0;overflow:hidden;
+        color:#000000;font:14px system-ui,sans-serif;background:#17181b}
+  .face img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+  .face:focus-visible{filter:brightness(1.35);outline:0}
+
+  /* Each face is a rectangle that the script tilts into its place */
+  .face{left:0;top:0;transform-origin:0 0}
+  .right{filter:brightness(.78)}
+  .floor{filter:brightness(.9)}
+
+  /* Instruction box */
+  .help{position:fixed;left:10px;top:10px;z-index:1;pointer-events:none;
+        width:max-content;max-width:calc(100% - 20px);box-sizing:border-box;padding:6px 10px;
+        border:0px solid rgba(295,295,295,.29);border-radius:8px;
+        background:rgba(12,14,18,.72);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
+        color:#ff0095;font:11px/1.5 system-ui,sans-serif;text-align:left}
+</style>
+</head>
+<body>
+<main class="stage">
+  <button class="face left" aria-label="New picture"></button>
+  <button class="face right" aria-label="New picture"></button>
+  <button class="face floor" aria-label="New picture"></button>
+</main>
+  <!-- Write your instructions here -->
+  <aside class="help">
+    Left click a picture to read about it<br>
+    Right click to see a different one
+  </aside>
+
+<script>
+// Random lead pictures from random Wikipedia articles
+const API = "https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*" +
+  "&generator=random&grnnamespace=0&grnlimit=50&prop=pageimages&piprop=thumbnail&pithumbsize=1280&pilimit=50";
+
+let pool = [], loading;
+function refill(){
+  loading ||= fetch(API)
+    .then(r => r.json())
+    .then(d => {
+      // photos only: skips most maps, flags and logos
+      for (const page of Object.values(d.query.pages)){
+        const url = page.thumbnail?.source;
+        if (url && /\.jpe?g/i.test(url)) pool.push({url, id: page.pageid, title: page.title});
+      }
+    })
+    .finally(() => loading = null);
+  return loading;
+}
+
+async function show(face){
+  const turn = face.turn = (face.turn || 0) + 1;   // ignore older clicks
+  try{
+    for (let i = 0; i < 5 && !pool.length; i++) await refill();
+    const pick = pool.pop();
+    if (!pick || turn !== face.turn) return;
+    const img = new Image();
+    img.alt = pick.title;
+    img.onload = () => { if (turn === face.turn) {
+      face.replaceChildren(img);
+      face.page = "https://en.wikipedia.org/?curid=" + pick.id;
+      face.setAttribute("aria-label", "Read about " + pick.title);
+    } };
+    img.src = pick.url;
+  }catch(e){ /* keep the current picture; right click tries again */ }
+}
+
+// A little rising sparkle, made in the browser (no sound file needed)
+let audio;
+function chime(){
+  audio ||= new (window.AudioContext || window.webkitAudioContext)();
+  audio.resume();
+  const shift = 1 + Math.random() * 0.2;           // slightly different each time
+  [500, 438, 675, 1268].forEach((note, i) => {
+    const t = audio.currentTime + i * 0.07;
+    const osc = audio.createOscillator(), vol = audio.createGain();
+    osc.frequency.setValueAtTime(note * shift * 0.9, t);
+    osc.frequency.exponentialRampToValueAtTime(note * shift, t + 0.05);   // tiny "boop" slide
+    vol.gain.setValueAtTime(0.0001, t);
+    vol.gain.exponentialRampToValueAtTime(0.15, t + 0.01);
+    vol.gain.exponentialRampToValueAtTime(0.0001, t + 0.25);
+    osc.connect(vol).connect(audio.destination);
+    osc.start(t); osc.stop(t + 0.3);
+  });
+}
+
+document.querySelectorAll(".face").forEach(face => {
+  // left click: open the article in a new tab
+  face.onclick = () => face.page ? window.open(face.page, "_blank", "noopener") : show(face);
+  // right click: chime and new picture
+  face.oncontextmenu = e => { e.preventDefault(); chime(); show(face); };
+  show(face);
+});
+
+/* Corners of each face in % of the box: top left, top right, bottom right, bottom left.
+   50,54.5 is the back corner where all three meet. */
+const QUADS = {
+  left:  [[0,22.7], [50,0],     [50,54.5],  [0,77.3]],
+  right: [[50,0],   [100,22.7], [100,77.3], [50,54.5]],
+  floor: [[50,54.5],[100,77.3], [50,100],   [0,77.3]]
+};
+
+// Perspective transform that fits a rectangle exactly onto four corners
+function tilt(){
+  const box = document.querySelector(".stage");
+  for (const [name, quad] of Object.entries(QUADS)){
+    const el = document.querySelector("." + name);
+    const [p0,p1,p2,p3] = quad.map(([x,y]) => [x * box.clientWidth / 100, y * box.clientHeight / 100]);
+    const side = (p,q) => Math.hypot(p[0]-q[0], p[1]-q[1]);
+    const W = (side(p0,p1) + side(p3,p2)) / 2, H = (side(p0,p3) + side(p1,p2)) / 2;
+    const dx1 = p1[0]-p2[0], dx2 = p3[0]-p2[0], sx = p0[0]-p1[0]+p2[0]-p3[0];
+    const dy1 = p1[1]-p2[1], dy2 = p3[1]-p2[1], sy = p0[1]-p1[1]+p2[1]-p3[1];
+    const den = dx1*dy2 - dx2*dy1;
+    const g = (sx*dy2 - dx2*sy) / den, k = (dx1*sy - sx*dy1) / den;
+    const a = p1[0]-p0[0] + g*p1[0], b = p3[0]-p0[0] + k*p3[0];
+    const d = p1[1]-p0[1] + g*p1[1], e = p3[1]-p0[1] + k*p3[1];
+    el.style.width = W + "px";
+    el.style.height = H + "px";
+    el.style.transform = `matrix3d(${[a/W,d/W,0,g/W, b/H,e/H,0,k/H, 0,0,1,0, p0[0],p0[1],0,1].join(",")})`;
+  }
+}
+addEventListener("resize", tilt);
+tilt();
+</script>
+</body>
+</html>
