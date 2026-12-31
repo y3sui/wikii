@@ -93,21 +93,40 @@ function unlockAudio(){
 addEventListener("touchend", unlockAudio);
 function chime(){
   unlockAudio();
-  const base = [1319, 1480, 1760][Math.floor(Math.random() * 3)];
-  // two gentle strikes, each with the uneven overtones that make glass ring
-  [[base, 0], [base * 1.5, 0.11]].forEach(([note, delay]) => {
-    [[1, 0.12, 2.2], [1.003, 0.07, 2.0], [2.76, 0.04, 1.1], [5.4, 0.018, 0.5]]
-    .forEach(([ratio, loud, ring]) => {      // pitch, volume, seconds of ringing
-      const t = audio.currentTime + delay;
+  const note = [1047, 1175, 1319, 1568][Math.floor(Math.random() * 4)];
+  const out = room();
+  const now = audio.currentTime;
+  // One tap on a wine glass. Each tone has a twin slightly off pitch, which makes it shimmer
+  [[1, .11, 3.5], [2.32, .045, 2], [4.25, .018, 1], [6.63, .008, .4]]
+  .forEach(([ratio, loud, ring]) => {            // pitch, volume, seconds of ringing
+    [0, 2.5].forEach(detune => {
       const osc = audio.createOscillator(), vol = audio.createGain();
-      osc.frequency.value = note * ratio;
-      vol.gain.setValueAtTime(0.0001, t);
-      vol.gain.exponentialRampToValueAtTime(loud, t + 0.004);
-      vol.gain.exponentialRampToValueAtTime(0.0001, t + ring);
-      osc.connect(vol).connect(audio.destination);
-      osc.start(t); osc.stop(t + ring);
+      osc.frequency.value = note * ratio + detune;
+      vol.gain.setValueAtTime(0.0001, now);
+      vol.gain.exponentialRampToValueAtTime(loud, now + 0.003);
+      vol.gain.exponentialRampToValueAtTime(0.0001, now + ring);
+      osc.connect(vol).connect(out);
+      osc.start(now); osc.stop(now + ring);
     });
   });
+}
+
+// A soft echoing room around the glass, built once
+let reverb;
+function room(){
+  if (reverb) return reverb;
+  const length = audio.sampleRate * 2.5;
+  const tail = audio.createBuffer(2, length, audio.sampleRate);
+  for (let c = 0; c < 2; c++){
+    const data = tail.getChannelData(c);
+    for (let i = 0; i < length; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / length, 3);
+  }
+  const echo = audio.createConvolver(), wet = audio.createGain();
+  echo.buffer = tail; wet.gain.value = 0.35;
+  reverb = audio.createGain();
+  reverb.connect(audio.destination);                       // the clear tap
+  reverb.connect(echo).connect(wet).connect(audio.destination);  // its echo
+  return reverb;
 }
 
 document.querySelectorAll(".face").forEach(face => {
