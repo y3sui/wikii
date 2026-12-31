@@ -83,9 +83,16 @@ async function show(face){
 
 // A little rising sparkle, made in the browser (no sound file needed)
 let audio;
-function chime(){
+function unlockAudio(){
+  // lets newer iPhones play the chime even with silent mode on
+  if (navigator.audioSession) navigator.audioSession.type = "playback";
   audio ||= new (window.AudioContext || window.webkitAudioContext)();
-  audio.resume();
+  if (audio.state !== "running") audio.resume();
+}
+// phone browsers only allow sound after a touch, so switch it on at the first one
+addEventListener("touchend", unlockAudio);
+function chime(){
+  unlockAudio();
   const shift = 1 + Math.random() * 0.2;           // slightly different each time
   [784, 988, 1175, 1568].forEach((note, i) => {
     const t = audio.currentTime + i * 0.07;
