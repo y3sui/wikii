@@ -81,7 +81,7 @@ async function show(face){
   }catch(e){ /* keep the current picture; right click tries again */ }
 }
 
-// A little rising sparkle, made in the browser (no sound file needed)
+// A crystal glass chime, made in the browser (no sound file needed)
 let audio;
 function unlockAudio(){
   // lets newer iPhones play the chime even with silent mode on
@@ -93,17 +93,20 @@ function unlockAudio(){
 addEventListener("touchend", unlockAudio);
 function chime(){
   unlockAudio();
-  const shift = 1 + Math.random() * 0.2;           // slightly different each time
-  [784, 988, 1175, 1568].forEach((note, i) => {
-    const t = audio.currentTime + i * 0.07;
-    const osc = audio.createOscillator(), vol = audio.createGain();
-    osc.frequency.setValueAtTime(note * shift * 0.9, t);
-    osc.frequency.exponentialRampToValueAtTime(note * shift, t + 0.05);   // tiny "boop" slide
-    vol.gain.setValueAtTime(0.0001, t);
-    vol.gain.exponentialRampToValueAtTime(0.15, t + 0.01);
-    vol.gain.exponentialRampToValueAtTime(0.0001, t + 0.25);
-    osc.connect(vol).connect(audio.destination);
-    osc.start(t); osc.stop(t + 0.3);
+  const base = [1319, 1480, 1760][Math.floor(Math.random() * 3)];
+  // two gentle strikes, each with the uneven overtones that make glass ring
+  [[base, 0], [base * 1.5, 0.11]].forEach(([note, delay]) => {
+    [[1, 0.12, 2.2], [1.003, 0.07, 2.0], [2.76, 0.04, 1.1], [5.4, 0.018, 0.5]]
+    .forEach(([ratio, loud, ring]) => {      // pitch, volume, seconds of ringing
+      const t = audio.currentTime + delay;
+      const osc = audio.createOscillator(), vol = audio.createGain();
+      osc.frequency.value = note * ratio;
+      vol.gain.setValueAtTime(0.0001, t);
+      vol.gain.exponentialRampToValueAtTime(loud, t + 0.004);
+      vol.gain.exponentialRampToValueAtTime(0.0001, t + ring);
+      osc.connect(vol).connect(audio.destination);
+      osc.start(t); osc.stop(t + ring);
+    });
   });
 }
 
