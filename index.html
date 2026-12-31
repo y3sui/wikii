@@ -5,12 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Picture corner</title>
 <style>
-  html,body{margin:0;height:100%;overflow:hidden;background:#000000}  /* blank page */
+  html,body{margin:0;height:100%;overflow:hidden;background:#fff}  /* blank page */
   /* Isometric room: change 92vh / 92vw to resize it (keep .787, it sets the shape) */
   .stage{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);
          height:min(92vh, 92vw / .787);aspect-ratio:.787}
   .face{position:absolute;padding:0;border:0;overflow:hidden;
-        color:#000000;font:14px system-ui,sans-serif;background:#17181b}
+        color:#ddd;font:14px system-ui,sans-serif;background:#17181b}
   .face img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
   .face:focus-visible{filter:brightness(1.35);outline:0}
 
@@ -22,9 +22,14 @@
   /* Instruction box */
   .help{position:fixed;left:10px;top:10px;z-index:1;pointer-events:none;
         width:max-content;max-width:calc(100% - 20px);box-sizing:border-box;padding:6px 10px;
-        border:0px solid rgba(295,295,295,.29);border-radius:8px;
+        border:1px solid rgba(255,255,255,.25);border-radius:8px;
         background:rgba(12,14,18,.72);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
-        color:#ff0095;font:11px/1.5 system-ui,sans-serif;text-align:left}
+        color:#f4f4f4;font:11px/1.5 system-ui,sans-serif;text-align:left}
+
+  .face{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+  .face img{pointer-events:none}
+  .on-touch{display:none}
+  @media (hover:none){ .on-touch{display:inline} .on-mouse{display:none} }
 </style>
 </head>
 <body>
@@ -35,8 +40,8 @@
 </main>
   <!-- Write your instructions here -->
   <aside class="help">
-    Left click a picture to read about it<br>
-    Right click to see a different one
+    <span class="on-mouse">Left click a picture to read about it<br>Right click to see a different one</span>
+    <span class="on-touch">Tap a picture to read about it<br>Hold, then let go, for a different one</span>
   </aside>
 
 <script>
@@ -82,7 +87,7 @@ function chime(){
   audio ||= new (window.AudioContext || window.webkitAudioContext)();
   audio.resume();
   const shift = 1 + Math.random() * 0.2;           // slightly different each time
-  [500, 438, 675, 1268].forEach((note, i) => {
+  [784, 988, 1175, 1568].forEach((note, i) => {
     const t = audio.currentTime + i * 0.07;
     const osc = audio.createOscillator(), vol = audio.createGain();
     osc.frequency.setValueAtTime(note * shift * 0.9, t);
@@ -97,9 +102,15 @@ function chime(){
 
 document.querySelectorAll(".face").forEach(face => {
   // left click: open the article in a new tab
-  face.onclick = () => face.page ? window.open(face.page, "_blank", "noopener") : show(face);
+  // phones: tap = read, press and hold then lift = new picture
+  let start = 0, held = false, touch = false;
+  face.onpointerdown = e => { touch = e.pointerType !== "mouse"; held = false; start = Date.now(); };
+  face.onpointerup = () => {
+    if (touch && Date.now() - start > 450){ held = true; chime(); show(face); }
+  };
+  face.onclick = () => held ? null : face.page ? window.open(face.page, "_blank", "noopener") : show(face);
   // right click: chime and new picture
-  face.oncontextmenu = e => { e.preventDefault(); chime(); show(face); };
+  face.oncontextmenu = e => { e.preventDefault(); if (!touch){ chime(); show(face); } };
   show(face);
 });
 
